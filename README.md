@@ -1,20 +1,38 @@
 # Multisig Vault (Anchor 0.32)
 
-A Solana program (built with Anchor 0.32) that acts as a **multi-signature vault** for SOL. The vault holds lamports in a program-derived account (PDA) that only the program can sign for; no single key can move funds on its own.
+A Solana program (Anchor 0.32) that holds SOL in a **multi-signature vault**. Only the program can move funds out; no single key can withdraw on its own.
 
-**Deposits:** Anyone can send SOL into the vault. There are no approval gates on deposits.
+---
 
-**Withdrawals:** A withdrawal is a two-step, gated process:
+## User flow (plain terms)
 
-1. **Proposal and approvals** – An authorized signer creates a *withdrawal proposal* (destination address and amount). Other authorized signers then *approve* that proposal. The vault is configured at creation with a list of up to 5 signers and a *threshold* (e.g. 2 of 3); only proposals that collect at least that many approvals can move on.
+**1. Someone creates the vault**
 
-2. **Execution** – Once enough approvals are in place, anyone can call *execute withdrawal*, but the program will only transfer SOL if **all** of the following are true at execution time:
-   - The proposal has not already been executed (no replay).
-   - The number of approvals on the proposal is at least the vault’s threshold (multi-sig requirement).
-   - The caller supplies the **correct TOTP code** stored on the vault (a simple on-chain 2FA check; the code rotates after each successful withdrawal).
-   - The withdrawal does not exceed the vault’s **24-hour spend limit** (a rolling window is enforced: only so much SOL can leave the vault per 24-hour period).
+One person (the creator) sets up the vault and defines the rules:
 
-So: funds leave the vault only when **enough signers have approved** a specific withdrawal, **the correct TOTP is provided**, and **the 24-hour cap is respected**. The rest of this README describes the PDAs, instructions, and how to run tests and deploy to devnet.
+- **Who can move money:** a list of N people (by wallet address), up to 5.
+- **How many must agree:** a number M (e.g. “2 of 3”).
+- **Max per 24 hours:** e.g. no more than X SOL per day.
+- **Initial 2FA code:** a number used for the first withdrawal.
+
+After that, the vault exists and has one treasury account that holds SOL. Only the program can move SOL out, and only when the rules are met.
+
+**2. Anyone can put money in**
+
+Any wallet can send SOL to the vault (deposit). No approval and no check of “who is allowed.” If you know the vault’s address, you can send SOL to it. The vault holds that SOL until a withdrawal is executed under the rules.
+
+**3. Withdrawing: propose → approve → execute**
+
+- **Propose** – One of the authorized signers creates a withdrawal proposal: “Send X SOL to address Y.”
+- **Approve** – Other authorized signers approve that proposal. When at least M of the N signers have approved (e.g. 2 of 3), the proposal is ready.
+- **Execute** – Anyone can call execute (a signer or a bot). The program only sends SOL if:
+  - The proposal has enough approvals (M-of-N),
+  - The correct 2FA (TOTP) code is sent with the execute call,
+  - The amount is within the 24-hour spend limit,
+  - The proposal has not already been executed.
+  After a successful withdrawal, the 2FA code rotates for the next time.
+
+So in short: **create the vault (set who can withdraw and the limits) → anyone can deposit → only the fixed list of signers can propose and approve; money actually leaves only when enough have approved, the right 2FA is given, and the 24h limit is not exceeded.**
 
 ---
 
